@@ -1,5 +1,8 @@
 import pygame as pg
 import sys
+import os
+import time
+import threading
 
 # 画面サイズ
 WIDTH = 800
@@ -19,6 +22,7 @@ GRAVITY = 0.8
 # ジャンプ力
 JUMP_POWER = -15
 
+os.chdir(os.path.dirname(os.path.abspath(__file__)))
 
 class Player:
     def __init__(self):
@@ -114,6 +118,7 @@ class Enemy:
                 self.rect.height
             )
         )
+    
 
 
 class Goal:
@@ -146,6 +151,22 @@ class Goal:
             ]
         )
 
+class Item:
+    """
+    アイテムの位置を設定しているクラス
+    引数 x(x座標), y(y座標)でアイテムの位置を指定する
+    
+    """
+    def __init__(self, x, y):
+        self.image = pg.Surface((20, 20))
+        pg.draw.circle(self.image, (0, 255, 230), (10, 10), 10)
+        self.image.set_colorkey((0, 0, 0))
+        self.rect = self.image.get_rect()
+        self.rect.x, self.rect.y = x, y
+            
+    def draw(self, screen, scroll_x):
+        screen.blit(self.image,(self.rect.x-scroll_x,self.rect.y))
+ 
 
 def draw_text(screen, text, size, x, y, color=BLACK):
 
@@ -175,32 +196,37 @@ def reset_game():
         Enemy(1200, 460),
     ]
 
+    #アイテム
+    items = [Item(400, 380),]
+
     # ゴール旗
     goal = Goal(2200, 380)
 
     # スクロール量
     scroll_x = 0
 
-    return player, blocks, enemies, goal, scroll_x
+    return player, blocks, enemies, items, goal, scroll_x
 
 
 def main():
 
     pg.init()
 
-    screen = pg.display.set_mode((WIDTH, HEIGHT))
+    screen = pg.display.set_mode((WIDTH, HEIGHT))   
 
     pg.display.set_caption("Mario Style Game")
 
     clock = pg.time.Clock()
 
+
     # 初期化
-    player, blocks, enemies, goal, scroll_x = reset_game()
+    player, blocks, enemies, items, goal, scroll_x = reset_game()
 
     # ゲーム状態
     game_start = False
     game_over = False
     game_clear = False
+
 
     while True:
 
@@ -224,11 +250,13 @@ def main():
                     # リスタート
                     elif game_over or game_clear:
 
-                        player, blocks, enemies, goal, scroll_x = reset_game()
+                        player, blocks, enemies, items, goal, scroll_x = reset_game()
 
                         game_over = False
                         game_clear = False
                         game_start = False
+
+                        state = "inactive"  # 初期状態はinactiveに
 
         # 背景
         screen.fill(WHITE)
@@ -248,7 +276,7 @@ def main():
         elif not game_over and not game_clear:
 
             # プレイヤー更新
-            player.update(keys, blocks)
+            player.update(keys, blocks)            
 
             # 横スクロール
             scroll_x = player.rect.x - 200
@@ -259,6 +287,23 @@ def main():
             # 奈落判定
             if player.rect.y > HEIGHT:
                 game_over = True
+
+            
+            now = int(time.time())  # 現在の時間を取得
+
+            # アイテム判定
+            # アイテムを拾った時、無敵状態となるようにする
+            for item in items[:]:
+                end = 0
+                if player.rect.colliderect(item.rect):  # プレイヤーとアイテムの衝突判定
+                    items.remove(item)
+                    s_time = int(time.time())  # 現在の時間を一度保存
+                    end = s_time + 5  # 五秒後にアイテムの効果が切れるように調整
+                    state = "active"  # アイテムをとった時active状態にする
+  
+            if now >= end:  # アイテムの効果時間が切れたらinactiveに戻す
+                state = "inactive"
+                                  
 
             # 敵判定
             for enemy in enemies[:]:
@@ -275,9 +320,13 @@ def main():
 
                         # 跳ねる
                         player.vy = -10
-
+                                         
+                        
                     else:
-                        game_over = True
+                        if state != "active":
+                            game_over = True
+  
+            
 
             # ゴール判定
             if player.rect.colliderect(goal.rect):
@@ -290,6 +339,10 @@ def main():
             # 敵描画
             for enemy in enemies:
                 enemy.draw(screen, scroll_x)
+            
+            # アイテム描画
+            for item in items:
+                item.draw(screen, scroll_x)
 
             # ゴール描画
             goal.draw(screen, scroll_x)
@@ -299,15 +352,15 @@ def main():
 
         # ゲームオーバー
         elif game_over:
-
-            draw_text(
-                screen,
-                "GAME OVER",
-                80,
-                230,
-                220,
-                RED
-            )
+            if state != "acitve":
+                draw_text(
+                    screen,
+                    "GAME OVER",
+                    80,
+                    230,
+                    220,
+                    RED
+                )
 
             draw_text(
                 screen,
